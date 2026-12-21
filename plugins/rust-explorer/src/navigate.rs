@@ -233,8 +233,38 @@ fn tab_scroll() -> Option<TabScroll> {
     }
 }
 
-fn save_tab_scroll(st: &mut State, scroll: Option<TabScroll>) {
-    if let (Some(tab), Some(scroll)) = (st.tabs.get_mut(st.active), scroll) { tab.scroll = Some(scroll); }
+fn tab_selection() -> Vec<String> {
+    let Some(list) = active_list() else { return Vec::new() };
+    ST.with_borrow(|st| {
+        let mut names = Vec::new();
+        let mut row = -1isize;
+        loop {
+            row = put(list, LVM_GETNEXTITEM, row as usize, LVNI_SELECTED as isize);
+            if row < 0 { break; }
+            if let Some(item) = st.rows.get(row as usize).filter(|item| !item.hdr) { names.push(item.name.clone()); }
+        }
+        names
+    })
+}
+
+fn save_tab_state(st: &mut State, scroll: Option<TabScroll>, selected: Vec<String>) {
+    if let Some(tab) = st.tabs.get_mut(st.active) {
+        tab.scroll = scroll;
+        tab.selected = selected;
+    }
+}
+
+fn restore_tab_selection(list: HWND, selected: &[String]) {
+    if selected.is_empty() { return; }
+    let rows = ST.with_borrow(|st| st.rows.iter().enumerate()
+        .filter(|(_, row)| !row.hdr && selected.iter().any(|name| name == &row.name))
+        .map(|(i, _)| i).collect::<Vec<_>>());
+    for (n, row) in rows.into_iter().enumerate() {
+        let mut item: LVITEMW = unsafe { std::mem::zeroed() };
+        item.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+        item.state = LVIS_SELECTED | if n == 0 { LVIS_FOCUSED } else { 0 };
+        put(list, LVM_SETITEMSTATE, row, &item as *const _ as isize);
+    }
 }
 
 fn restore_details_top(list: HWND, target: i32) {
@@ -269,21 +299,23 @@ fn restore_tab_scroll(list: HWND, scroll: TabScroll) {
 }
 
 fn load_tab(h: HWND, i: usize) -> bool {
-    let (dir, scroll) = ST.with_borrow(|st| (st.tabs[i].dir.clone(), st.tabs[i].scroll));
+    let (dir, scroll, selected) = ST.with_borrow(|st| (st.tabs[i].dir.clone(), st.tabs[i].scroll, st.tabs[i].selected.clone()));
     load(h, dir.clone());
     if cur_dir() != dir { return false; }
     if let (Some(list), Some(scroll)) = (active_list(), scroll) {
         restore_tab_scroll(list, scroll);
     }
+    if let Some(list) = active_list() { restore_tab_selection(list, &selected); }
     true
 }
 
 /// Opens a new tab on the current folder.
 pub(super) fn tab_new() {
     let scroll = tab_scroll();
+    let selected = tab_selection();
     let tab = ST.with_borrow_mut(|st| {
-        save_tab_scroll(st, scroll);
-        st.tabs.push(Tab { dir: st.dir.clone(), scroll });
+        save_tab_state(st, scroll, selected);
+        st.tabs.push(Tab { dir: st.dir.clone(), scroll, selected: Vec::new() });
         st.active = st.tabs.len() - 1;
         st.tab
     });
@@ -300,8 +332,9 @@ pub(super) fn tab_select(h: HWND, i: usize) {
     let before = ST.with_borrow(|st| st.active);
     if before == i { return; }
     let scroll = tab_scroll();
+    let selected = tab_selection();
     ST.with_borrow_mut(|st| {
-        save_tab_scroll(st, scroll);
+        save_tab_state(st, scroll, selected);
         st.active = i;
     });
     if !load_tab(h, i) {

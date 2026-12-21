@@ -459,6 +459,30 @@ pub(super) fn pages() -> Vec<Page> {
         Page { title: t!("Безопасность", "Security", ja: "セキュリティ", pt: "Segurança", zh: "安全", es: "Seguridad", de: "Sicherheit", fr: "Sécurité", tr: "Güvenlik", tw: "安全性", ko: "보안").into(), rows: security::rows() },
         Page { title: t!("Горячие клавиши", "Shortcuts", ja: "ショートカット", pt: "Atalhos", zh: "快捷键").into(), rows: shortcuts_rows() },
         Page {
+            title: t!("Другие параметры", "More settings", ja: "その他の設定", pt: "Mais configurações", zh: "更多设置", es: "Más opciones", de: "Weitere Einstellungen", fr: "Autres paramètres", tr: "Diğer ayarlar", tw: "更多設定", ko: "기타 설정").into(),
+            rows: vec![
+                Row::Header(t!("Учётные записи", "Accounts", ja: "アカウント", pt: "Contas", zh: "帐户", es: "Cuentas", de: "Konten", fr: "Comptes", tr: "Hesaplar", tw: "帳戶", ko: "계정" ).into()),
+                Row::Item(t!("Ваши данные", "Your info").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:yourinfo")),
+                Row::Item(t!("Вход и параметры входа", "Sign-in options").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:signinoptions")),
+                Row::Item(t!("Семья и другие пользователи", "Family & other users").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:otherusers")),
+                Row::Header(t!("Специальные возможности", "Accessibility").into()),
+                Row::Item(t!("Зрение", "Vision").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:easeofaccess")),
+                Row::Item(t!("Слух", "Hearing").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:easeofaccess-audio")),
+                Row::Item(t!("Клавиатура", "Keyboard").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:easeofaccess-keyboard")),
+                Row::Header(t!("Конфиденциальность и безопасность", "Privacy & security").into()),
+                Row::Item(t!("Разрешения приложений", "App permissions").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:privacy")),
+                Row::Item(t!("Местоположение", "Location").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:privacy-location")),
+                Row::Header(t!("Система и устройства", "System & devices").into()),
+                Row::Item(t!("Время и язык", "Time & language").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:dateandtime")),
+                Row::Item(t!("Клавиатура и ввод", "Typing & input").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:typing")),
+                Row::Item(t!("Принтеры и сканеры", "Printers & scanners").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:printers")),
+                Row::Header(t!("Дополнительно", "More").into()),
+                Row::Item(t!("Игры", "Gaming").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:gaming-gamebar")),
+                Row::Item(t!("Поиск Windows", "Windows Search").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:search")),
+                Row::Item(t!("Для разработчиков", "For developers").into(), "Windows Settings".into(), Cmd::OpenSettings("ms-settings:developers")),
+            ],
+        },
+        Page {
             title: t!("О системе", "About", ja: "バージョン情報", pt: "Sobre", zh: "关于", es: "Acerca de", de: "Info", fr: "À propos", tr: "Hakkında", tw: "關於", ko: "정보").into(),
             rows: {
                 let mut rows = vec![

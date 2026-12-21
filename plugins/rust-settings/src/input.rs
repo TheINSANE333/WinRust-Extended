@@ -386,6 +386,11 @@ pub(super) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                         let (op, page) = (wide("open"), wide("ms-settings:defaultapps"));
                         ShellExecuteW(null_mut(), op.as_ptr(), page.as_ptr(), null(), null(), SW_SHOWNORMAL);
                     }
+                    Cmd::OpenSettings(uri) => {
+                        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+                        let (op, page) = (wide("open"), wide(uri));
+                        ShellExecuteW(hwnd, op.as_ptr(), page.as_ptr(), null(), null(), SW_SHOWNORMAL);
+                    }
                     Cmd::OpenShortcuts(tool) => {
                         if !winrust_common::shortcuts::open_tool(tool) {
                             if winrust_common::shortcuts::open_file_in_notepad() {

@@ -13,13 +13,12 @@
 // shortcuts: std::fs listing (not FindFirstFileEx large fetch), icons are extension-based (exe/lnk/ico/url/scr
 // per file) and synchronous (thumbnails: four background threads, 96px, no disk cache), internal copy/cut clipboard, silent rename errors,
 // search blocks the UI while it waits for the service (no async), the service pipe is admin-only so run as admin,
-// drops always land in the current folder (not on a folder row), tabs remember only the folder (no selection/scroll).
+// drops can target folders, tabs preserve their selection and scroll position.
 // upgrade: each of those one at a time; then register as the folder-open handler.
 // rust-explorer --desktop  - the desktop for rs-shell: borderless bottom-most color-keyed window with the Desktop folders
 //   (user + public) as big icons over the wallpaper it paints itself (without explorer nothing else does): reads the BMP
 //   that rs-shell converts into %LOCALAPPDATA%\rs-shell\wallpaper.bmp, "fill" style, scaled once at start.
-//   shortcuts: wallpaper is loaded once (changing it needs a restart), icon labels are always white, no background menu /
-//   drag-to-position / auto-arrange, items from the public desktop can't be renamed.
+//   saved layouts and undo, drag-to-position, arrange/sort/size controls, file operations, previews, and a background menu.
 #![windows_subsystem = "windows"]
 use std::{cell::RefCell, env, fs, os::windows::fs::MetadataExt, path::{Path, PathBuf}, ptr, sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}};
 use winrust_common::{t, tf, THIS_PC, is_this_pc_address};
@@ -145,12 +144,12 @@ impl Hist {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TabScroll { DetailsTop(i32), IconY(i32) }
 
-struct Tab { dir: PathBuf, scroll: Option<TabScroll> }
+struct Tab { dir: PathBuf, scroll: Option<TabScroll>, selected: Vec<String> }
 impl Tab {
-    fn new(dir: PathBuf) -> Self { Self { dir, scroll: None } }
+    fn new(dir: PathBuf) -> Self { Self { dir, scroll: None, selected: Vec::new() } }
 
     fn set_dir(&mut self, dir: PathBuf) {
-        if self.dir != dir { self.scroll = None; }
+        if self.dir != dir { self.scroll = None; self.selected.clear(); }
         self.dir = dir;
     }
 }
