@@ -235,6 +235,8 @@ En bref : **61–99 % plus rapide ou plus compact dans les tests de taille/vites
 
 ### Charge en arrière-plan
 
+rust-search écrit désormais les instantanés de l’index sur disque hors du verrou de l’index, afin que les entrées/sorties disque ne retardent pas le journal. La vérification complète de secours des fenêtres dans topbar n’a lieu que toutes les 30 secondes ; les événements habituels continuent de mettre la barre à jour rapidement.
+
 Programmes restant actifs, avant et après la refonte événementielle de v0.5.7, sur la même machine : temps CPU utilisé sur 60 s de bureau inactif (`TotalProcessorTime` du processus), mémoire privée et handles ouverts. « Avant » correspond à la compilation installée juste avant la refonte.
 
 | Programme | CPU inactif avant | CPU inactif après | Mémoire privée avant | après | Handles avant | après |

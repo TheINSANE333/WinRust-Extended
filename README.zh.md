@@ -212,6 +212,8 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 
 一句话：**在大小/速度测试中快或小 61–99%，在闲置 CPU 和复制单个大文件上与 Explorer 持平。**
 
+rust-search 现在会在释放索引锁后写入索引快照，避免磁盘 I/O 延迟日志更新；topbar 的完整窗口列表安全检查改为每 30 秒运行一次，普通窗口事件仍会及时更新任务栏。
+
 完整性能页面：[winrust.dev/performance](https://winrust.dev/performance)。
 
 <details>

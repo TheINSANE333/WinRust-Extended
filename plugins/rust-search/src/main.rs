@@ -384,19 +384,29 @@ fn load_saved(drive: char, j: &USN_JOURNAL_DATA_V0) -> Option<(Index, i64)> {
 /// Writes the snapshot (temp file + rename, so a crash never leaves a torn file) if anything changed.
 fn save(drive: char, sh: &Mutex<Shared>) {
     let Some(path) = index_path(drive) else { return };
-    let mut g = sh.lock().unwrap();
-    if !g.dirty {
-        return;
-    }
+    let snapshot = {
+        let g = sh.lock().unwrap();
+        if !g.dirty { return; }
+        let (jid, usn) = (g.jid, g.usn);
+        let mut bytes = Vec::new();
+        if let Err(e) = g.idx.write_to(&mut bytes, jid, usn) {
+            eprintln!("cannot serialize index for {}: {e}", path.display());
+            return;
+        }
+        (jid, usn, bytes)
+    };
     let tmp = path.with_extension("tmp");
     let r = fs::create_dir_all(path.parent().unwrap()).and_then(|_| {
         let mut w = BufWriter::new(File::create(&tmp)?);
-        g.idx.write_to(&mut w, g.jid, g.usn)?;
+        w.write_all(&snapshot.2)?;
         w.flush()?;
         fs::rename(&tmp, &path)
     });
     match r {
-        Ok(()) => g.dirty = false,
+        Ok(()) => {
+            let mut g = sh.lock().unwrap();
+            if g.jid == snapshot.0 && g.usn == snapshot.1 { g.dirty = false; }
+        }
         Err(e) => eprintln!("cannot save index to {}: {e}", path.display()),
     }
 }

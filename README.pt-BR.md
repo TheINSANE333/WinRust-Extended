@@ -235,6 +235,8 @@ Resumindo: **61–99% mais rápido ou menor nos testes de tamanho/velocidade, ig
 
 ### Carga em segundo plano
 
+O rust-search agora grava os snapshots do índice fora do bloqueio do índice, para que a E/S em disco não atrase as atualizações do journal. A verificação completa de segurança da lista de janelas do topbar ocorre a cada 30 segundos; os eventos normais continuam atualizando a barra rapidamente.
+
 Os programas que ficam rodando, antes e depois da reescrita orientada a eventos da v0.5.7, na mesma máquina: tempo de CPU em 60 s de área de trabalho ociosa (`TotalProcessorTime` do processo), memória privada e handles abertos. "Antes" é a build instalada logo antes da reescrita.
 
 | Programa | CPU ociosa antes | depois | Memória privada antes | depois | Handles antes | depois |

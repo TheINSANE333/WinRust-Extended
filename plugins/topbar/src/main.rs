@@ -1087,8 +1087,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     InvalidateRect(bar, &strip, 0);
                 }
             }
-            if TICK.get().is_multiple_of(5) {
-                refresh_windows(); // safety net for a window event the hook did not report
+            if TICK.get().is_multiple_of(30) {
+                refresh_windows(); // safety net for a window event the hook did not report; event hooks handle normal updates
             }
             if TICK.get().is_multiple_of(30) {
                 i18n::shortcuts::reload(); // a safety net for a missed broadcast, kept off the hook thread
