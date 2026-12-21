@@ -234,7 +234,7 @@ In short: **61–99% faster or smaller in the size/speed tests, equal on idle CP
 
 ### Background load
 
-Recent responsiveness work moves rust-search index snapshot writes outside its index lock, so disk I/O no longer delays journal updates. Topbar's full window-list safety refresh now runs once every 30 seconds; normal window events still update the bar promptly.
+Recent responsiveness work moves rust-search index snapshot writes outside its index lock, so disk I/O no longer delays journal updates. Topbar's full window-list safety refresh now runs once every 30 seconds; normal window events still update the bar promptly. Rust Explorer watches the open folder for changes and keeps a slower fallback check.
 
 The programs that stay running, before and after the event-driven rework of v0.5.7, on the same machine: CPU time used over 60 s of an idle desktop (the process's `TotalProcessorTime`), private memory and open handles. "Before" is the build that was installed just before the rework.
 

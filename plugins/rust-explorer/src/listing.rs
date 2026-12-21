@@ -3,6 +3,40 @@
 
 use super::*;
 
+static WATCH_GEN: AtomicUsize = AtomicUsize::new(0);
+
+pub(super) fn watch_generation() -> usize { WATCH_GEN.load(Relaxed) }
+
+pub(super) fn stop_watching() { WATCH_GEN.fetch_add(1, Relaxed); }
+
+/// Watches the visible local folder off-thread. The slower timer remains as a fallback for filesystems
+/// that do not deliver notifications consistently and for changes deferred while a menu/edit is active.
+fn watch_folder(hwnd: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>) {
+    use windows_sys::Win32::Storage::FileSystem::*;
+    use windows_sys::Win32::System::Threading::WaitForSingleObject;
+    let generation = WATCH_GEN.fetch_add(1, Relaxed).wrapping_add(1);
+    if this_pc(&dir) || sh::is_portable(&dir) || dir.to_string_lossy().starts_with(r"\\") || in_zip() { return; }
+    let hwnd = hwnd as isize;
+    std::thread::spawn(move || unsafe {
+        let path = w(&dir.to_string_lossy());
+        let changes = FindFirstChangeNotificationW(path.as_ptr(), 0,
+            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE);
+        if changes == INVALID_HANDLE_VALUE { return; }
+        // `seen` predates the listing read. Catch a change in the small gap before the watch was installed.
+        if changed_at(&dir) != seen { PostMessageW(hwnd as HWND, WM_FOLDERCHANGED, generation, 0); }
+        while WATCH_GEN.load(Relaxed) == generation {
+            let result = WaitForSingleObject(changes, 500);
+            if result == 0 {
+                PostMessageW(hwnd as HWND, WM_FOLDERCHANGED, generation, 0);
+                if FindNextChangeNotification(changes) == 0 { break; }
+            } else if result != 258 { // WAIT_TIMEOUT
+                break;
+            }
+        }
+        FindCloseChangeNotification(changes);
+    });
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct BucketCtx { pub(super) today: i64, pub(super) off: i64, pub(super) week_start: i64, pub(super) last_week_start: i64, pub(super) month_start: i64, pub(super) prev_month_start: i64, pub(super) year_start: i64 }
 
@@ -564,6 +598,7 @@ pub(super) fn load(h: HWND, dir: PathBuf) {
     }
     let Some(rows) = rows_of(&dir) else { return };
     load_rows(h, dir, seen, rows);
+    watch_folder(h, cur_dir(), seen);
 }
 
 fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, mut rows: Vec<Row>) {

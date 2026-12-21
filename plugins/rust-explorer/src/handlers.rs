@@ -44,7 +44,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
             watch_desktop(h as isize);
             SetTimer(h, 7, 2000, None); // live wallpaper on / off (desk::check_live)
         } else {
-            SetTimer(h, 11, 1500, None); // refresh_if_changed
+            SetTimer(h, 11, 5000, None); // safety check; directory notifications handle ordinary changes promptly
             THUMB_PX.store(ui::sc(saved_thumb_size()), Relaxed);
             let himl = ImageList_Create(thumb(), thumb(), ILC_COLOR32, 64, 64);
             put(list, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, himl as isize);
