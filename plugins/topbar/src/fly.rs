@@ -2109,15 +2109,15 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         }
         WM_RBUTTONUP => {
             match (k, act_at(k, x, y)) {
-                (Kind::Start, Some((_, Act::App(i)))) => app_menu(hw, i, x, y),
-                (Kind::Start, Some((_, Act::Fav(ai)))) => app_menu_of(hw, ai, x, y), // a tile has the menu of its app
+                (Kind::Start, Some((_, Act::App(i)))) => app_menu(hw, i),
+                (Kind::Start, Some((_, Act::Fav(ai)))) => app_menu_of(hw, ai), // a tile has the menu of its app
                 (Kind::Start, Some((_, Act::PinItem(idx)))) => {
                     let path = lock_pins().items.get(idx).and_then(|it| match it {
                         crate::start_pins::StartItem::App(p) => Some(p.clone()),
                         crate::start_pins::StartItem::Group { .. } => None,
                     });
                     if let Some(path) = path {
-                        app_menu_path(hw, &path, x, y);
+                        app_menu_path(hw, &path);
                     }
                 }
                 (Kind::Start, Some((_, Act::PinGroupBackdrop))) => {
@@ -2132,7 +2132,7 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                         })
                     });
                     if let Some(path) = path {
-                        app_menu_path(hw, &path, x, y);
+                        app_menu_path(hw, &path);
                     }
                 }
                 (Kind::Start, Some((_, Act::Power(1)))) if style() != i18n::style::Style::Win7 => {

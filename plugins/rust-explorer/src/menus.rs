@@ -220,6 +220,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         (MENU_CMD, cmd_label()),
         (MENU_ZIP, t!("Сжать в ZIP", "Compress to ZIP", ja: "ZIP に圧縮", pt: "Compactar em ZIP", zh: "压缩为 ZIP", es: "Comprimir en ZIP", de: "In ZIP-Datei komprimieren", fr: "Compresser en ZIP", tr: "ZIP olarak sıkıştır", tw: "壓縮為 ZIP", uk: "Стиснути в ZIP")),
     ];
+    if let [p] = paths { if ejectable_drive(p) { extra.push((MENU_EJECT, t!("Извлечь", "Eject", ja: "取り出し", pt: "Ejetar", zh: "弹出", es: "Expulsar", de: "Auswerfen", fr: "Éjecter", tr: "Çıkar", tw: "退出"))); } }
     if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
     if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
         extra.insert(1, (MENU_CODE, code_label()));
@@ -270,6 +271,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Custom(MENU_OPEN)) => for p in paths { unsafe { activate(h, p.clone(), p.is_dir()) } },
         Ok(sh::MenuChoice::Custom(MENU_OPEN_TAB)) => if let [p] = paths { tab_open(p.clone()); },
         Ok(sh::MenuChoice::Custom(MENU_OPEN_WITH)) => openwith::open_with(h, &paths[0]),
+        Ok(sh::MenuChoice::Custom(MENU_EJECT)) => eject_drive(h, &paths[0]),
         Ok(sh::MenuChoice::Custom(id @ (MENU_CUT | MENU_COPY))) => if let Err(e) = sh::clip_set(h, paths, id == MENU_CUT) { warn(h, &e.message()) },
         Ok(sh::MenuChoice::Custom(MENU_COPY_PATH)) => if let Err(e) = sh::clip_text(h, &path_text(paths)) { warn(h, &e.message()) },
         Ok(sh::MenuChoice::Custom(MENU_DELETE)) | Ok(sh::MenuChoice::Delete) => {
@@ -314,6 +316,26 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Dismissed) | Err(_) if desk() => {} // keep the desktop selection when no command ran
         _ => reload(h),
     }
+}
+
+fn ejectable_drive(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    let Some(root) = path.components().next() else { return false };
+    let root = PathBuf::from(root.as_os_str());
+    let mut wide: Vec<u16> = root.as_os_str().encode_wide().collect();
+    if wide.len() != 2 || wide[1] != b':' as u16 { return false; }
+    wide.extend([b'\\' as u16, 0]);
+    unsafe { matches!(GetDriveTypeW(wide.as_ptr()), 2 | 5) }
+}
+
+fn eject_drive(hwnd: HWND, path: &Path) {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    if !ejectable_drive(path) { return; }
+    let Some(root) = path.components().next() else { return };
+    let target = PathBuf::from(root.as_os_str());
+    let (verb, file) = (w("Eject"), w(&target.to_string_lossy()));
+    unsafe { ShellExecuteW(hwnd, verb.as_ptr(), file.as_ptr(), ptr::null(), ptr::null(), 1); }
 }
 
 pub(super) fn edit_pin(h: HWND, path: &Path, action: pins::Action) {

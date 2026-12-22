@@ -272,9 +272,9 @@ pub(crate) fn admin_label() -> &'static str {
 }
 
 /// Right-click menu of a Start app: open, open as administrator, show the shortcut's folder.
-pub(super) unsafe fn app_menu(hw: HWND, i: usize, x: i32, y: i32) {
+pub(super) unsafe fn app_menu(hw: HWND, i: usize) {
     if let Some(&ai) = filtered().get(i) {
-        app_menu_of(hw, ai, x, y);
+        app_menu_of(hw, ai);
     }
 }
 
@@ -300,24 +300,24 @@ fn safe_admin_target(path: &str) -> Option<(Vec<u16>, String)> {
 }
 
 /// The same menu for the app `ai` of APPS: a row of the list, or a tile of the favourites over it (macOS style).
-pub(super) unsafe fn app_menu_of(hw: HWND, ai: usize, x: i32, y: i32) {
+pub(super) unsafe fn app_menu_of(hw: HWND, ai: usize) {
     let Some(lnk) = lock_apps().get(ai).map(|a| a.path.clone()) else { return };
     let path = wstr(&lnk);
     if path.starts_with(GROUP) {
         return;
     }
-    app_menu_path_inner(hw, &path, Some(ai), x, y);
+    app_menu_path_inner(hw, &path, Some(ai));
 }
 
 /// Right-click menu for any Start app path (Pinned Start Apps or Pinned Group members).
-pub(super) unsafe fn app_menu_path(hw: HWND, path: &str, x: i32, y: i32) {
+pub(super) unsafe fn app_menu_path(hw: HWND, path: &str) {
     if path.starts_with(GROUP) {
         return;
     }
-    app_menu_path_inner(hw, path, None, x, y);
+    app_menu_path_inner(hw, path, None);
 }
 
-unsafe fn app_menu_path_inner(hw: HWND, path: &str, app_idx: Option<usize>, x: i32, y: i32) {
+unsafe fn app_menu_path_inner(hw: HWND, path: &str, app_idx: Option<usize>) {
     let m = CreatePopupMenu();
     if m.is_null() {
         return;
@@ -337,8 +337,10 @@ unsafe fn app_menu_path_inner(hw: HWND, path: &str, app_idx: Option<usize>, x: i
             AppendMenuW(m, flags, id, wide(label).as_ptr());
         }
     }
-    let mut pt = POINT { x, y };
-    ClientToScreen(hw, &mut pt);
+    // Mouse messages use the flyout's client coordinates, but a DPI context change while Start is open can
+    // make ClientToScreen scale them a second time. TrackPopupMenu wants screen pixels, so use the cursor.
+    let mut pt: POINT = zeroed();
+    GetCursorPos(&mut pt);
     let cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hw, null());
     DestroyMenu(m);
     match cmd {
