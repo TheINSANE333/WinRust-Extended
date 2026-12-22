@@ -232,6 +232,7 @@ static DESK_HIDE: AtomicBool = AtomicBool::new(false); // the desktop in front a
 static BAR: AtomicIsize = AtomicIsize::new(0); // the bar window, for the hook thread
 static HOST_HWND: AtomicIsize = AtomicIsize::new(0); // our Shell_TrayWnd host, readable from any thread
 static CLOSING: AtomicBool = AtomicBool::new(false); // close_bar handoff to Explorer is in progress
+const TOPBAR_INPUT_TAG: usize = 0x5752_5449; // injected keys sent by the bar; the low-level hook must ignore them
 const WIN_NUM: u32 = WM_APP + 15; // posted by the keyboard hook: Win+1..9 (wp 0..8) = the n-th button of the bar
 const WIN_X: u32 = WM_APP + 17; // posted by the keyboard hook: Win+X = our power-user menu (start_menu)
 pub(crate) const FOCUS_WIN: u32 = WM_APP + 44; // posted by fly::focus_when_shown: bring window wp to the front

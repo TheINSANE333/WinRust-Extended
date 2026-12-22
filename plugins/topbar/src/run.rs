@@ -201,6 +201,12 @@ fn remote_win(taken: bool, win: bool, down: bool, repeat: bool, alone: bool) -> 
     }
 }
 
+/// Sunshine forwards key events with SendInput, which Windows marks injected. Handle injected input only while a forwarded
+/// Win chord is in progress; ignore the bar's own tagged input so shortcuts it launches cannot feed back into this hook.
+fn hook_input(injected: bool, win_down: u8, win_key: bool, tag: usize) -> bool {
+    !injected || (tag != TOPBAR_INPUT_TAG && (win_down != 0 || win_key))
+}
+
 /// Updates `REMOTE_FG` and `SENDINPUT_BLOCKED` on the UI thread so `kb_hook` never queries process or window state.
 pub(super) unsafe fn update_remote_fg(fg: HWND) {
     init_synth();
@@ -251,7 +257,7 @@ fn switch_desktop(target: usize, with_win: bool) {
     if target == cur || target >= count { return }
     PREV_DESKTOP.store(cur, Relaxed);
     let key = if target > cur { VK_RIGHT } else { VK_LEFT };
-    let tap = |vk: u16, up: bool| key_input(vk, if up { KEYEVENTF_KEYUP } else { 0 }, 0);
+    let tap = |vk: u16, up: bool| key_input(vk, if up { KEYEVENTF_KEYUP } else { 0 }, TOPBAR_INPUT_TAG);
     for _ in 0..cur.abs_diff(target) {
         if with_win {
             let seq = [tap(VK_LWIN, false), tap(VK_CONTROL, false), tap(key, false), tap(key, true), tap(VK_CONTROL, true), tap(0xE8, false), tap(0xE8, true), tap(VK_LWIN, true)];
@@ -389,7 +395,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             }
         }
         // Ignore our own SendInput capability probe so it never clears WIN_ALONE.
-        if k.vkCode == 0xE8 && k.dwExtraInfo == PROBE_TAG {
+        if k.dwExtraInfo == TOPBAR_INPUT_TAG || (k.vkCode == 0xE8 && k.dwExtraInfo == PROBE_TAG) {
             return CallNextHookEx(null_mut(), n, w, l);
         }
         // 0xE8 means "Win was used"
@@ -418,7 +424,8 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 return 1;
             }
         }
-        if k.flags & LLKHF_INJECTED == 0 {
+        let win_key = matches!(k.vkCode as u16, VK_LWIN | VK_RWIN);
+        if hook_input(k.flags & LLKHF_INJECTED != 0, prev_win, win_key, k.dwExtraInfo) {
             if !down0 && WIN_HELD.load(Relaxed) == k.vkCode {
                 WIN_HELD.store(0, Relaxed); // also when Win was let go first
             }
@@ -849,7 +856,7 @@ fn matches_emoji_hook(table: &i18n::shortcuts::Table, cur: u32, vk: u32, explore
 
 #[cfg(test)]
 mod tests {
-    use super::{arm_suppress, index_in, is_remote_desktop_window, remote_win, should_probe_win, stuck_win, touchpad_search_tap, win_down_after};
+    use super::{arm_suppress, index_in, is_remote_desktop_window, remote_win, should_probe_win, stuck_win, touchpad_search_tap, win_down_after, TOPBAR_INPUT_TAG};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_RWIN};
 
     #[test]
@@ -903,6 +910,17 @@ mod tests {
         assert!(!run(&[down, (false, false, true, false), (false, false, false, false), up]), "Win+key");
         assert!(!run(&[down, (false, false, true, false), held, up]), "a repeat after Win+key");
         assert!(!run(&[up]), "Win was pressed before the client came to the front");
+    }
+
+    #[test]
+    fn injected_sunshine_win_chords_reach_the_shell_hook_only_while_win_is_down() {
+        use super::hook_input;
+        assert!(!hook_input(true, 0, false, 0), "ordinary injected keys remain ignored");
+        assert!(hook_input(true, 0, true, 0), "injected Win down starts the chord");
+        assert!(hook_input(true, 1, false, 0), "injected Win+key is handled locally");
+        assert!(hook_input(true, 1, true, 0), "injected Win up closes the chord");
+        assert!(!hook_input(true, 1, false, TOPBAR_INPUT_TAG), "the bar's own injected chord is ignored");
+        assert!(hook_input(false, 0, false, 0), "physical input is unchanged");
     }
 
     #[test]
