@@ -11,11 +11,11 @@ pub(crate) unsafe fn force_fg(hw: HWND) {
 }
 
 unsafe fn force_fg_restore(hw: HWND) {
-    winrust_common::fg::force_restore(hw);
+    winrust_common::fg::force_restore_animated(hw);
 }
 
 unsafe fn force_fg_restore_async(hw: HWND) {
-    winrust_common::fg::force_restore_async(hw);
+    winrust_common::fg::force_restore_animated_async(hw);
 }
 
 // Covers ShowWindowAsync / switch-thread lag so rapid clicks alternate cleanly without the GetDoubleClickTime() lockout (#1507).
@@ -163,7 +163,6 @@ unsafe fn bring_ex(w: HWND, fast: bool, epoch: u64) {
         return;
     }
     if was_max && placed {
-        let _no_transitions = winrust_common::fg::NoTransitions::new(w);
         if wp.rcNormalPosition.right > wp.rcNormalPosition.left && wp.rcNormalPosition.bottom > wp.rcNormalPosition.top {
             let mut mi: MONITORINFO = zeroed();
             mi.cbSize = size_of::<MONITORINFO>() as u32;

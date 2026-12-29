@@ -187,7 +187,7 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
         if rects_intersect(rect_inflate(it.tile, 6), dirty) {
             let thumb = it.thumb_path.as_ref().map_or(ptr::null_mut(), |p| crate::desk_thumbs::get(p, icon_px));
             if thumb.is_null() { let _ = desk_icons::ensure_cached(it.sys_idx, icon_px); }
-            if it.link { let _ = crate::desk_arrow::ensure(icon_px); }
+            if it.link && !crate::shortcut_arrows_hidden() { let _ = crate::desk_arrow::ensure(icon_px); }
             if let Some(p) = &it.thumb_path { crate::desk_thumbs::ensure(list, p, icon_px); }
         }
     }
@@ -195,7 +195,7 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
         for icon in &ghost.icons {
             let _ = desk_icons::ensure_cached(icon.sys_idx, icon_px);
         }
-        if ghost.icons.iter().any(|i| i.link) { let _ = crate::desk_arrow::ensure(icon_px); }
+        if !crate::shortcut_arrows_hidden() && ghost.icons.iter().any(|i| i.link) { let _ = crate::desk_arrow::ensure(icon_px); }
     }
 
     let pre_dirty = SURFACE_DIRTY.replace(false);
@@ -231,11 +231,11 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
                     let gp_icon = if gp_thumb.is_null() { desk_icons::get_cached(it.sys_idx, icon_px) } else { gp_thumb };
                     if !gp_icon.is_null() && it.clip == crate::clipcue::CUT {
                         draw_faded(g, gp_icon, ix, iy, icon_px); // cut: half-faded, like Explorer
-                        if it.link { draw_link_arrow(g, ix, iy, icon_px, true); }
+                        if it.link && !crate::shortcut_arrows_hidden() { draw_link_arrow(g, ix, iy, icon_px, true); }
                     }
                     else if !gp_icon.is_null() {
                         GdipDrawImageRectI(g, gp_icon as *mut GpImage, ix, iy, icon_px, icon_px);
-                        if it.link { draw_link_arrow(g, ix, iy, icon_px, false); }
+                        if it.link && !crate::shortcut_arrows_hidden() { draw_link_arrow(g, ix, iy, icon_px, false); }
                     }
                     if it.clip == crate::clipcue::COPY { draw_rounded_rect(g, it.tile, rad, 0, Some((argb(150, accent), 1.0))); } // copied: a thin accent outline
                     if !crate::desktop_labels_hidden() && !(edit_snap.is_some() && it.sel) {
@@ -258,7 +258,7 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
                             if !gp.is_null() {
                                 GdipDrawImageRectRectI(g, gp as *mut GpImage, icon.x, icon.y, icon_px, icon_px, 0, 0, icon_px, icon_px, UnitPixel, ia, 0, ptr::null_mut());
                             }
-                            if icon.link {
+                            if icon.link && !crate::shortcut_arrows_hidden() {
                                 let arrow = crate::desk_arrow::get(icon_px);
                                 if !arrow.is_null() {
                                     GdipDrawImageRectRectI(g, arrow as *mut GpImage, icon.x, icon.y, icon_px, icon_px, 0, 0, icon_px, icon_px, UnitPixel, ia, 0, ptr::null_mut());

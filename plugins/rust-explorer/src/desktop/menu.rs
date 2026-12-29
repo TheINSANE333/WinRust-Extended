@@ -150,7 +150,8 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
             menu::item(sizes, id, "\u{E8A9}", &name.map_or_else(|| format!("{size}%"), |n| format!("{n} ({size}%)")), desktop_scale() == size);
         }
         menu::submenu(view, "\u{E8A9}", t!("Размер значков рабочего стола", "Desktop icon size", ar: "حجم رموز سطح المكتب", ja: "デスクトップ アイコンのサイズ", pt: "Tamanho dos ícones da área de trabalho", zh: "桌面图标大小", es: "Tamaño de los iconos del escritorio", de: "Größe der Desktopsymbole", fr: "Taille des icônes du bureau", tr: "Masaüstü simge boyutu", tw: "桌面圖示大小", uk: "Розмір значків робочого стола", pl: "Rozmiar ikon pulpitu"), sizes);
-        menu::item(view, 56, "\u{E8D2}", t!("Показывать подписи значков", "Show desktop icon labels", ja: "デスクトップ アイコンのラベルを表示", pt: "Mostrar rótulos dos ícones", zh: "显示桌面图标标签", es: "Mostrar etiquetas de iconos", de: "Desktopsymbolbeschriftungen anzeigen", fr: "Afficher les libellés des icônes", tr: "Masaüstü simge etiketlerini göster", tw: "顯示桌面圖示標籤", uk: "Показувати підписи значків"), !desktop_labels_hidden());
+        menu::item(view, 70, "\u{E8D2}", t!("Показывать подписи значков", "Show desktop icon labels", ja: "デスクトップ アイコンのラベルを表示", pt: "Mostrar rótulos dos ícones", zh: "显示桌面图标标签", es: "Mostrar etiquetas de iconos", de: "Desktopsymbolbeschriftungen anzeigen", fr: "Afficher les libellés des icônes", tr: "Masaüstü simge etiketlerini göster", tw: "顯示桌面圖示標籤", uk: "Показувати підписи значків"), !desktop_labels_hidden());
+        menu::item(view, 71, "\u{E71B}", t!("Показывать стрелки ярлыков", "Show shortcut arrows", ja: "ショートカットの矢印を表示", pt: "Mostrar setas dos atalhos", zh: "显示快捷方式箭头", es: "Mostrar flechas de acceso directo", de: "Verknüpfungspfeile anzeigen", fr: "Afficher les flèches des raccourcis", tr: "Kısayol oklarını göster", tw: "顯示捷徑箭頭", uk: "Показувати стрілки ярликів", pl: "Pokazuj strzałki skrótów"), !shortcut_arrows_hidden());
         let labels = CreatePopupMenu();
         for (id, size, name) in [
             (62usize, 125, t!("Крупный", "Large", ar: "كبير", ja: "大", pt: "Grande", zh: "大", cs: "Velká", es: "Grande", de: "Groß", fr: "Grande", tr: "Büyük", tw: "大", ko: "크게", uk: "Великий", pl: "Duży")),
@@ -255,7 +256,8 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         32 => flip_marker(&single_marker()),
         40..=43 => set_desktop_scale(DESKTOP_SIZES[id as usize - 40]), // keep saved icon positions, mapped to the new grid
         60..=62 if desk() => set_desktop_label_size(LABEL_SIZES[id as usize - 60]),
-        56 => set_desktop_labels_hidden(!desktop_labels_hidden()),
+        70 => set_desktop_labels_hidden(!desktop_labels_hidden()),
+        71 => set_shortcut_arrows_hidden(!shortcut_arrows_hidden()),
         67 if desk() => return super::shadow::toggle(h, ST.with_borrow(|st| st.list)),
         8..=12 => { // the saved cells are dropped: reload lays every icon out again, down the columns in sort order
             let list = ST.with_borrow(|st| st.list);

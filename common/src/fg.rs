@@ -99,11 +99,20 @@ impl Drop for NoTransitions {
 /// restores in one step, but it returns before the window is actually in front, so the caller used to follow it with
 /// `force()` at once. Here the restore is confirmed first, and `force` is only the fallback for a window that stays behind.
 pub fn force_restore(h: HWND) {
+    force_restore_inner(h, false);
+}
+
+/// Restores a minimized window and lets DWM play the user's native restore transition.
+pub fn force_restore_animated(h: HWND) {
+    force_restore_inner(h, true);
+}
+
+fn force_restore_inner(h: HWND, animate: bool) {
     if h.is_null() {
         return;
     }
-    let _no_transitions = NoTransitions::new(h);
     unsafe {
+        let _no_transitions = (!animate).then(|| NoTransitions::new(h));
         ShowWindow(h, SW_RESTORE);
         SwitchToThisWindow(h, 1);
         // the activation is asynchronous: wait for it, but never for more than ~120 ms (a window that is still starting)
@@ -122,11 +131,20 @@ pub fn force_restore(h: HWND) {
 /// steps in at once when the window stayed behind. For a caller that cannot put its thread to sleep for up to
 /// ~120 ms — the bar while a drag rests on one of its buttons (#265): the app has to come up that instant.
 pub fn force_restore_async(h: HWND) {
+    force_restore_async_inner(h, false);
+}
+
+/// Asynchronous restore that lets DWM play the user's native restore transition.
+pub fn force_restore_animated_async(h: HWND) {
+    force_restore_async_inner(h, true);
+}
+
+fn force_restore_async_inner(h: HWND, animate: bool) {
     if h.is_null() {
         return;
     }
-    let _no_transitions = NoTransitions::new(h);
     unsafe {
+        let _no_transitions = (!animate).then(|| NoTransitions::new(h));
         ShowWindow(h, SW_RESTORE);
         SwitchToThisWindow(h, 1);
         if GetForegroundWindow() != h {
