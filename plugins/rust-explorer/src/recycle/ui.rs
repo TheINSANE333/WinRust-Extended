@@ -7,13 +7,36 @@ use std::collections::HashSet;
 use windows_sys::Win32::{Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, Input::KeyboardAndMouse::SetFocus, Shell::*, WindowsAndMessaging::*}};
 use winrust_common::{t, tf};
 
+/// The bin has one window: a second click brings it to the front. Whether that was done; else this process opens it, and
+/// holds the name while it is open, so a click before the window is there waits for it.
+unsafe fn raise_open(cls: &[u16]) -> bool {
+    for _ in 0..40 {
+        let open = FindWindowW(cls.as_ptr(), ptr::null());
+        if !open.is_null() {
+            // a maximized one stays maximized
+            if IsIconic(open) != 0 { winrust_common::fg::force_restore(open) } else { winrust_common::fg::force(open) }
+            return true;
+        }
+        if let Some(name) = crate::claim_named_desktop_mutex(r"Local\WinRust-RustExplorer-Bin") {
+            std::mem::forget(name); // until this process ends
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    false
+}
+
 pub fn run() {
     unsafe {
+        if raise_open(&w("RxBin")) { return; }
         SORT_COL.store(2, Relaxed); // the header's arrow: newest deletion first
         SORT_ASC.store(false, Relaxed);
         let inst = GetModuleHandleW(ptr::null());
         let cls = w("RxBin");
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(window::proc), hInstance: inst, lpszClassName: cls.as_ptr(), hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW), hIcon: LoadIconW(inst, 1 as _), hbrBackground: CreateSolidBrush(crate::ui::pal().bg), ..std::mem::zeroed() });
+        let mut at = POINT::default();
+        GetCursorPos(&mut at);
+        crate::ui::set_dpi(crate::ui::dpi_at(at.x, at.y)); // it opens on the pointer's monitor
         let p = winrust_common::place::centered(crate::ui::sc(1040), crate::ui::sc(640));
         let h = CreateWindowExW(0, cls.as_ptr(), w(title()).as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, ptr::null_mut(), ptr::null_mut(), inst, ptr::null());
         crate::ui::dark_title(h);
@@ -78,6 +101,17 @@ pub(super) unsafe fn reload(h: HWND) {
     });
 }
 
+/// Empty the Recycle Bin from the Shell's context menu (desktop icon, left pane). Runs on a worker with an STA
+/// because the confirmation and progress UI need a pumping thread (#4225). No flags: Windows asks and reports
+/// progress and plays the sound itself, like the native verb does.
+pub fn empty_from_menu(h: HWND) {
+    let hw = h as usize;
+    std::thread::spawn(move || unsafe {
+        let _com = crate::actions::ComGuard::init_sta();
+        SHEmptyRecycleBinW(hw as HWND, ptr::null(), 0);
+    });
+}
+
 pub(super) unsafe fn invalidate_header(h: HWND) {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(h, &mut cr);
@@ -109,7 +143,7 @@ pub(super) unsafe fn apply(h: HWND) {
 
 /// The search box: borderless, in the window's font and colours, with a hint while empty.
 pub(super) unsafe fn style_edit(edit: HWND) {
-    SendMessageW(edit, WM_SETFONT, crate::ui::font(14, 400, crate::ui::ui_face()) as usize, 1);
+    SendMessageW(edit, WM_SETFONT, crate::ui::kept_font(14, 400, crate::ui::ui_face()) as usize, 1);
     let hint = w(t!("Поиск в корзине", "Search the Recycle Bin", ar: "البحث في سلة المحذوفات", ja: "ごみ箱を検索", pt: "Pesquisar na Lixeira", zh: "搜索回收站", es: "Buscar en la Papelera de reciclaje", de: "Papierkorb durchsuchen", fr: "Rechercher dans la Corbeille", tr: "Geri Dönüşüm Kutusu'nda ara", tw: "搜尋資源回收筒", uk: "Пошук у Кошику", pl: "Szukaj w Koszu"));
     SendMessageW(edit, 0x1501, 1, hint.as_ptr() as isize); // EM_SETCUEBANNER, shown while focused too
     let old = EDIT_BRUSH.replace(0);

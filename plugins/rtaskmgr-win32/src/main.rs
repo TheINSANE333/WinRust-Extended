@@ -123,21 +123,22 @@ fn main() {
     let tray_flag = store::dir().join("tray.flag");
     if !sys::is_admin() {
         if args.iter().any(|a| a == "--tray") {
-            let _ = std::fs::create_dir_all(store::dir());
-            let _ = std::fs::write(&tray_flag, "");
+            let _ = winrust_common::user_fs::create_dir_all(store::dir());
+            let _ = winrust_common::user_fs::write(&tray_flag, "");
         }
         if sys::run_elevated_task() && single::appeared(Duration::from_secs(5)) {
             return;
         }
-        let _ = std::fs::remove_file(&tray_flag);
+        let _ = winrust_common::user_fs::remove_file(&tray_flag);
     }
     // Только один экземпляр: второй запуск (Ctrl+Shift+Esc, ярлык, «Параметры» → автозагрузка) поднимает уже
     // открытое окно. Из автозагрузки — молча выходим, чтобы вход в систему не открывал окно сам.
     // Мьютекс берём после перезапуска с правами администратора: иначе его держал бы промежуточный процесс.
     let title = t!("Диспетчер задач", "Task Manager", ar: "إدارة المهام", ja: "タスク マネージャー", pt: "Gerenciador de Tarefas", zh: "任务管理器", es: "Administrador de tareas", de: "Task-Manager", fr: "Gestionnaire des tâches", tr: "Görev Yöneticisi", tw: "工作管理員", uk: "Диспетчер завдань", pl: "Menedżer zadań");
-    if !single::claim() {
+    let restarting = sys::is_admin() && args.first().is_some_and(|a| a == "--restart-admin");
+    if !single::claim(restarting) {
         // consumed here too: a flag left behind would keep every later launch hidden
-        let from_tray = sys::is_admin() && std::fs::remove_file(&tray_flag).is_ok();
+        let from_tray = sys::is_admin() && winrust_common::user_fs::remove_file(&tray_flag).is_ok();
         if !args.iter().any(|a| a == "--tray") && !from_tray && !tray_flag.exists() {
             single::activate_existing(title);
         }
@@ -151,7 +152,7 @@ fn main() {
         winrust_common::crash::record(&store::dir().join("crash.log"), info);
         sys::start_real_taskmgr(&fallback_args, true);
     }));
-    let hidden = args.iter().any(|a| a == "--tray") || (sys::is_admin() && std::fs::remove_file(&tray_flag).is_ok()); // запуск из автозагрузки: сразу в трей
+    let hidden = args.iter().any(|a| a == "--tray") || (sys::is_admin() && winrust_common::user_fs::remove_file(&tray_flag).is_ok()); // запуск из автозагрузки: сразу в трей
     if bring_running_forward(hidden) {
         return; // одно окно, как у системного диспетчера: каждый Ctrl+Shift+Esc не плодит копии (#172)
     }
@@ -229,6 +230,8 @@ fn main() {
         mouse: (0, 0),
         scroll: 0.0,
         drag: None,
+        hscroll: 0.0,
+        hdrag: None,
         perf_sel: draw::PerfKind::Cpu,
         toast: None,
         tip: None,

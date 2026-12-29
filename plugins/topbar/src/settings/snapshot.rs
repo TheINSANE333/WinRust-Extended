@@ -1,5 +1,5 @@
 use super::*;
-use i18n::style as st;
+use i18n::{style as st, user_fs};
 use std::{fs, io::{self, Read, Write}, path::Path};
 
 // Version 1: bar size, icon percentage, opacity, edge and auto-hide.
@@ -50,10 +50,11 @@ fn read(path: &Path) -> io::Result<Snapshot> {
 }
 
 fn write(path: &Path, snapshot: Snapshot) -> io::Result<()> {
-    let mut file = fs::File::create_new(path)?;
-    file.write_all(snapshot.encode().as_bytes())?;
-    file.sync_all()?;
-    drop(file);
+    user_fs::run(|| {
+        let mut file = fs::File::create_new(path)?;
+        file.write_all(snapshot.encode().as_bytes())?;
+        file.sync_all()
+    })?;
     if read(path)? != snapshot { return Err(io::ErrorKind::InvalidData.into()); }
     Ok(())
 }
@@ -85,7 +86,7 @@ fn restore(path: &Path, scope: usize) -> io::Result<PathBuf> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let dir = folder()?;
-    fs::create_dir_all(&dir)?;
+    user_fs::create_dir_all(&dir)?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
     let backup = dir.join(format!("before-{stamp}.wrbar"));
     write(&backup, old)?;
@@ -134,7 +135,7 @@ pub(super) fn rows() -> [Row; 5] {
         head(label()),
         Row::new(t!("Размер панели и значков, непрозрачность · край экрана и автоскрытие", "Bar size, icon size and opacity · Screen edge and auto-hide", ar: "حجم الشريط وحجم الأيقونة والعتامة · حافة الشاشة والإخفاء التلقائي", tw: "外觀包含工作列大小、圖示大小與不透明度。位置包含螢幕邊緣與自動隱藏。", zh: "外观包含任务栏大小、图标大小和不透明度。位置包含屏幕边缘和自动隐藏。", ja: "バーとアイコンのサイズ、不透明度・位置と自動非表示", ko: "표시줄 및 아이콘 크기와 불투명도 · 위치와 자동 숨김", de: "Leisten- und Symbolgröße, Deckkraft · Rand und Ausblenden", fr: "Taille de la barre et des icônes, opacité · Bord et masquage auto", es: "Tamaño de barra e iconos, opacidad · Borde y ocultación automática", pt: "Tamanho da barra e ícones, opacidade · Borda e ocultação automática", cs: "Velikost panelu a ikon, krytí · Okraj a skrývání", tr: "Çubuk ve simge boyutu, opaklık · Kenar ve otomatik gizleme", uk: "Розмір панелі й піктограм, непрозорість · Край і приховування", pl: "Rozmiar paska, rozmiar ikon i krycie · Krawędź ekranu i autoukrywanie"), Kind::Note, |_| {}),
         Row::new(t!("Экспорт в новый файл", "Export to a new file", ar: "التصدير إلى ملف جديد", tw: "匯出至新檔案", zh: "导出到新文件", ja: "新しいファイルに書き出す", ko: "새 파일로 내보내기", de: "In neue Datei exportieren", fr: "Exporter vers un nouveau fichier", es: "Exportar a un archivo nuevo", pt: "Exportar para novo arquivo", cs: "Exportovat do nového souboru", tr: "Yeni dosyaya aktar", uk: "Експорт у новий файл", pl: "Eksportuj do nowego pliku"), Kind::Action, |_| unsafe { transfer(true) }),
-        choice(t!("Восстановить", "Restore scope", ar: "نطاق الاستعادة", tw: "還原範圍", zh: "还原范围", ja: "復元対象", ko: "복원 범위", de: "Auswahl", fr: "Sélection", es: "Restaurar", pt: "Restaurar", cs: "Rozsah", tr: "Kapsam", uk: "Обсяг", pl: "Zakres przywracania"), &[(0, all.into()), (1, look.into()), (2, layout.into())], SCOPE.get(), |i| SCOPE.set(i)),
+        choice(t!("Восстановить", "Restore scope", ar: "نطاق الاستعادة", tw: "還原範圍", zh: "还原范围", ja: "復元対象", ko: "복원 범위", de: "Wiederherstellen", fr: "Sélection", es: "Restaurar", pt: "Restaurar", cs: "Rozsah", tr: "Kapsam", uk: "Обсяг", pl: "Zakres przywracania"), &[(0, all.into()), (1, look.into()), (2, layout.into())], SCOPE.get(), |i| SCOPE.set(i)),
         Row::new(t!("Восстановить из файла", "Restore from file", ar: "الاستعادة من ملف", tw: "從檔案還原", zh: "从文件还原", ja: "ファイルから復元", ko: "파일에서 복원", de: "Aus Datei wiederherstellen", fr: "Restaurer depuis un fichier", es: "Restaurar desde un archivo", pt: "Restaurar de arquivo", cs: "Obnovit ze souboru", tr: "Dosyadan geri yükle", uk: "Відновити з файлу", pl: "Przywróć z pliku"), Kind::Action, |_| unsafe { transfer(false) }),
     ]
 }

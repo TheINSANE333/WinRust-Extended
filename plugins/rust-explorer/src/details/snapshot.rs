@@ -130,6 +130,9 @@ pub(super) fn snapshot() -> Info {
     if this_pc(&dir) {
         return Info { path: dir, name: pc_label().to_string(), fields: vec![], icon: ui::stock_icon(SIID_DESKTOPPC), can_props: false, pic: false, stamp: (0, 0) };
     }
+    if is_home(&dir) {
+        return Info { path: dir, name: home_label().to_string(), fields: vec![], icon: general_icon("", true), can_props: false, pic: false, stamp: (0, 0) };
+    }
     let zip_or_portable = in_zip() || sh::is_portable(&dir);
     let (name, mut fields) = match ui::drive_info(&dir.to_string_lossy()) {
         Some((title, kind, cap)) => (title, drive_fields(kind, cap)),
@@ -140,7 +143,9 @@ pub(super) fn snapshot() -> Info {
         let date = fs::metadata(&dir).map(|m| date_text(m.last_write_time())).unwrap_or_default();
         if !date.is_empty() { fields.push(Field { cap: modified_label(), val: date }); }
     }
-    Info { path: dir.clone(), name, fields, icon: if there { info_icon(&dir, true) } else { general_icon(&dir.to_string_lossy(), true) }, can_props: !zip_or_portable, pic: false, stamp: (0, 0) }
+    let icon = ui::device_icon(&dir).filter(|&i| i >= 0)
+        .unwrap_or_else(|| if there { info_icon(&dir, true) } else { general_icon(&dir.to_string_lossy(), true) });
+    Info { path: dir.clone(), name, fields, icon, can_props: !in_zip() && (!sh::is_portable(&dir) || ui::device_icon(&dir).is_some()), pic: false, stamp: (0, 0) }
 }
 
 /// The Properties button: a fixed-width button at the bottom left, whatever the pane width.
@@ -208,7 +213,7 @@ mod tests {
     #[test]
     fn selection_skips_headers_keeps_first_item_and_totals_known_sizes() {
         let mut sel = SelectedRows::default();
-        let mut row = Row { display_date: None, name: "folder".into(), dir: true, size: SIZE_UNKNOWN, time: 12, icon: 7, thumb: -2, hdr: true, grp: 0 };
+        let mut row = Row { avail: 0, display_date: None, name: "folder".into(), dir: true, size: SIZE_UNKNOWN, time: 12, icon: 7, thumb: -2, hdr: true, grp: 0 };
         sel.include(&row, false);
         assert!(sel.first.is_none());
         row.hdr = false;

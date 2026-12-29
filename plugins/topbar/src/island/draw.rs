@@ -51,30 +51,30 @@ pub(crate) fn composite_island_pixel(bg: u32, fg: u32, bg_alpha: u8, mask: u8, a
 pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: bool) {
     let zoom = if alert { alert_scale() } else { 1.0 };
     let scaled = |px: i32| (px as f32 * SCALE.get() * zoom).round() as i32;
-    let (lw, lh, alpha, phase, hot, timer_end) = ST.with_borrow(|s| (s.w, s.h, s.alpha, s.phase, s.hot, s.timer_end));
+    let (lw, lh, alpha, phase, hot, hot_f, timer_end) = ST.with_borrow(|s| (s.w, s.h, s.alpha, s.phase, s.hot, s.hot_f, s.timer_end));
     let hud = ST.with_borrow(|s| s.hud.as_ref().map(|h| (h.glyph, h.text.clone(), h.level)));
     let (w, h) = (sc(lw.round() as i32).max(2), sc(lh.round() as i32).max(2));
     let gap = top_y() - crate::barmon::top();
 
     let screen = GetDC(null_mut());
-    let dc = CreateCompatibleDC(screen);
-    let mut bi: BITMAPINFO = zeroed();
-    bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..zeroed() };
-    let mut bits: *mut std::ffi::c_void = null_mut();
-    let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-    if bmp.is_null() || bits.is_null() {
-        DeleteDC(dc);
+    let (dc, bits, mask_ptr) = super::canvas::prepare(screen, w, h);
+    if dc.is_null() || bits.is_null() || mask_ptr.is_null() {
         ReleaseDC(null_mut(), screen);
         return;
     }
-    let old = SelectObject(dc, bmp);
-    let px = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
+    let px = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
 
     // 1. the mask: the pill (or the notch, its top corners square under the screen edge) in white, anti-aliased
     px.fill(0);
+    let dash = winrust_common::style::caelestia() && lh > (COMPACT.1 + EXPANDED_IDLE.1) / 2.0;
+    let notched = notch() || dash; // the dashboard hangs from the frame: square top corners
     let radius = (h as f32).min(scaled(if notch() { 40 } else { 52 }) as f32); // corner diameter: a capsule while small, soft corners when open
-    pill_mask(dc, w, h, radius, notch());
-    let mask: Vec<u8> = px.iter().map(|p| (p >> 8 & 0xFF) as u8).collect(); // green channel = coverage
+    pill_mask(dc, w, h, radius, notched);
+    let mask = std::slice::from_raw_parts_mut(mask_ptr, (w * h) as usize);
+    for (dst, p) in mask.iter_mut().zip(px.iter()) {
+        *dst = (p >> 8 & 0xFF) as u8; // green channel = coverage
+    }
+    if dash { super::dashboard::shape(mask, w, h); }
 
     // 2. the content: black in the macOS style (the island is, whatever the dock's glass), else the bar's colours
     let p = pal();
@@ -84,10 +84,11 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
     let (bg, line) = (mix(mix(bg, white, 0.5), bg, grown), mix(mix(bg, white, 0.5), line, grown));
     let wash = |k: f32| mix(bg, white, k);
     let dib = |c: u32| (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255); // COLORREF -> DIB pixel
+    let line = if dash { bg } else { line }; // no outline where it grows out of the frame
     px.fill(dib(line));
     let inset = sc(1).max(1) as f32;
-    let (iy, ih) = if notch() { (0.0, h as f32 - inset) } else { (inset, h as f32 - 2.0 * inset) };
-    gp_rounded(dc, inset, iy, w as f32 - 2.0 * inset, ih, (radius - 2.0 * inset).max(1.0), notch(), 0xFF00_0000 | dib(bg));
+    let (iy, ih) = if notched { (0.0, h as f32 - inset) } else { (inset, h as f32 - 2.0 * inset) };
+    gp_rounded(dc, inset, iy, w as f32 - 2.0 * inset, ih, (radius - 2.0 * inset).max(1.0), notched, 0xFF00_0000 | dib(bg));
     let see = resolve_island_opacity(i18n::style::bar_opacity(), crate::opt(Opt::IslandOpacity), crate::mac());
     let bg_a = opacity_to_alpha(see);
     let interactive = ST.with_borrow(|s| !s.through);
@@ -112,9 +113,12 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
     if asking && lh > COMPACT.1 + 8.0 {
         card::draw(dc, w, h, top_pad, hot, fonts.semi, fonts.small, card::Colors { bg, white, dim, accent });
     } else if !alert && !asking && lh > (COMPACT.1 + EXPANDED_IDLE.1) / 2.0 {
-        // open
+        if winrust_common::style::caelestia() {
+            super::dashboard::draw(dc, w, m, hot, &fonts);
+        } else {
         let y = |v: i32| top_pad + sc(v);
-        let btns = buttons(w, h, m.is_some(), timer, DATE_W.get());
+        let mod_lines = crate::widgets::mod_lines();
+        let btns = buttons(w, h, m.is_some(), timer, DATE_W.get(), m.is_none() && !mod_lines.is_empty());
         let muted = VOL.get().1;
         // what the button under the pointer does, in the place of the second line
         let label: Option<String> = match hot {
@@ -148,7 +152,6 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
                 }
             }
             None => {
-                // nothing playing: a big clock beside the buttons
                 let end = btns.iter().filter(|(_, b)| *b != Btn::Date).map(|(r, _)| r.left).min().unwrap_or(w) - sc(6);
                 SelectObject(dc, fonts.big);
                 text(dc, &time, RECT { left: sc(16), top: y(8), right: end, bottom: y(42) }, white, DT_LEFT);
@@ -177,41 +180,59 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
                         }
                     }
                 }
+                // the mods' widgets in the strip the island grew for them (layout::MOD_ROW): pills like the bar's, in the
+                // island's own colours, until the row is full
+                if !mod_lines.is_empty() && has_controls(h) {
+                    let row = mod_row(w, h);
+                    let badge = wash(0.1);
+                    let mut x = row.left;
+                    for line in &mod_lines {
+                        let need = crate::widgets::island_line_width(dc, fonts.small, line) + sc(16);
+                        let r = RECT { left: x, right: (x + need).min(row.right), ..row };
+                        if r.right - r.left < sc(30) {
+                            break; // no room left for another widget
+                        }
+                        round_fill(dc, r, badge, sc(9) as f32);
+                        crate::widgets::island_paint(dc, fonts.small, line, RECT { left: r.left + sc(8), right: r.right - sc(8), ..row }, badge, white);
+                        x = r.right + sc(5);
+                    }
+                }
             }
         }
         if has_controls(h) {
             for (r, b) in &btns {
                 let d = (r.bottom - r.top) as f32;
-                let is_hot = hot == Some(*b);
+                // the button under the pointer lights up smoothly instead of snapping on and off
+                let hk = if hot == Some(*b) { hot_f.clamp(0.0, 1.0) } else { 0.0 };
                 SelectObject(dc, fonts.glyph);
                 match b {
                     Btn::Date | Btn::Source => {} // drawn with their lines above
                     Btn::Seek => {
                         let Some(m) = m.filter(|m| m.len > 0) else { continue };
-                        let (cy, th) = ((r.top + r.bottom) / 2, sc(if is_hot { 5 } else { 3 }).max(2));
+                        let (cy, th) = ((r.top + r.bottom) / 2, sc((3.0 + 2.0 * hk).round() as i32).max(2));
                         let bar = RECT { left: r.left, top: cy - th / 2, right: r.right, bottom: cy - th / 2 + th };
                         round_fill(dc, bar, wash(0.18), th as f32);
                         let x = r.left + ((r.right - r.left) as i64 * pos_now(m) / m.len) as i32;
-                        round_fill(dc, RECT { right: x.max(r.left + th), ..bar }, if is_hot { accent } else { wash(0.85) }, th as f32);
+                        round_fill(dc, RECT { right: x.max(r.left + th), ..bar }, mix(wash(0.85), accent, hk), th as f32);
                     }
                     Btn::Play => {
-                        round_fill(dc, *r, if is_hot { mix(accent, white, 0.15) } else { accent }, d);
+                        round_fill(dc, *r, mix(accent, white, 0.15 * hk), d);
                         text(dc, if m.is_some_and(|m| m.playing) { "\u{E769}" } else { "\u{E768}" }, *r, on_accent(), DT_CENTER);
                     }
                     Btn::Prev | Btn::Next => {
-                        if is_hot {
-                            round_fill(dc, *r, wash(0.16), d);
+                        if hk > 0.01 {
+                            round_fill(dc, *r, wash(0.16 * hk), d);
                         }
                         text(dc, if *b == Btn::Prev { "\u{E892}" } else { "\u{E893}" }, *r, white, DT_CENTER);
                     }
                     Btn::Timer if timer => {
-                        round_fill(dc, *r, mix(bg, accent, if is_hot { 0.6 } else { 0.45 }), d);
+                        round_fill(dc, *r, mix(bg, accent, 0.45 + 0.15 * hk), d);
                         SelectObject(dc, fonts.semi);
                         text(dc, &mmss(left_ms), *r, white, DT_CENTER);
                     }
                     _ => {
                         let lit = *b == Btn::Mute && muted;
-                        round_fill(dc, *r, if lit { mix(bg, accent, if is_hot { 0.6 } else { 0.45 }) } else { wash(if is_hot { 0.22 } else { 0.11 }) }, d);
+                        round_fill(dc, *r, if lit { mix(bg, accent, 0.45 + 0.15 * hk) } else { wash(0.11 + 0.11 * hk) }, d);
                         let g = match b {
                             Btn::Mute if muted => G_MUTE,
                             Btn::Mute => "\u{E767}",
@@ -224,9 +245,9 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
                 }
             }
         }
+        }
     } else if h > scaled(16) {
         if let Some((glyph, line1, level)) = hud {
-            // a change: its icon, then a level or a line of text
             SelectObject(dc, fonts.glyph);
             text(dc, glyph, RECT { left: scaled(9), top: top_pad, right: scaled(33), bottom: h }, white, DT_CENTER);
             if level >= 0 {
@@ -293,8 +314,5 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
         }
     });
     ST.with_borrow_mut(|s| s.shown = true);
-    SelectObject(dc, old);
-    DeleteObject(bmp);
-    DeleteDC(dc);
     ReleaseDC(null_mut(), screen);
 }

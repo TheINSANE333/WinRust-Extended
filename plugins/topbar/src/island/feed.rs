@@ -26,7 +26,7 @@ pub(crate) unsafe fn update() {
         let start = if winrust_common::motion::enabled() {
             (NUB.0 * 0.5, 2.0) // grows in from a dot
         } else {
-            dims(target(false, false, rest_mode(), false, covered(), false), false, false)
+            dims(target(false, false, rest_mode(), false, covered(), false), false, false, crate::widgets::has_mod_lines())
         };
         ST.with_borrow_mut(|s| {
             s.hwnd = h;
@@ -75,32 +75,44 @@ pub(super) fn watch_media() {
                 unsafe { PostMessageW(h, WM_MEDIA, 0, 0) };
             }
         }
-        // the session whose events we hear, with its two tokens; swapped when another player becomes current
-        static CUR: std::sync::Mutex<Option<(Session, i64, i64)>> = std::sync::Mutex::new(None);
+        // every session we hear, with its two tokens; refreshed when the list of players changes
+        static CUR: std::sync::Mutex<Vec<(Session, i64, i64)>> = std::sync::Mutex::new(Vec::new());
         fn hook(m: &Manager) {
             let mut cur = CUR.lock().unwrap();
-            if let Some((old, a, b)) = cur.take() {
+            for (old, a, b) in cur.drain(..) {
                 let _ = old.RemoveMediaPropertiesChanged(a);
                 let _ = old.RemovePlaybackInfoChanged(b);
             }
-            if let Some(s) = crate::quick::preferred_session(m) {
-                let a = s.MediaPropertiesChanged(&TypedEventHandler::new(|_, _| {
-                    refresh();
-                    Ok(())
-                }));
-                let b = s.PlaybackInfoChanged(&TypedEventHandler::new(|_, _| {
-                    refresh();
-                    Ok(())
-                }));
-                *cur = Some((s, a.unwrap_or(0), b.unwrap_or(0)));
+            // all sessions, not only the preferred one: a paused or stale fallback must not hide events from the
+            // player that starts playing
+            if let Ok(list) = m.GetSessions() {
+                for i in 0..list.Size().unwrap_or(0) {
+                    let Ok(s) = list.GetAt(i) else { continue };
+                    let a = s.MediaPropertiesChanged(&TypedEventHandler::new(|_, _| {
+                        refresh();
+                        Ok(())
+                    }));
+                    let b = s.PlaybackInfoChanged(&TypedEventHandler::new(|_, _| {
+                        refresh();
+                        Ok(())
+                    }));
+                    cur.push((s, a.unwrap_or(0), b.unwrap_or(0)));
+                }
             }
         }
-        hook(&mgr);
-        let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(|m: windows::core::Ref<Manager>, _| {
+        fn on_change(m: windows::core::Ref<Manager>) {
             if let Some(m) = m.as_ref() {
                 hook(m);
             }
             refresh();
+        }
+        hook(&mgr);
+        let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(|m, _| {
+            on_change(m);
+            Ok(())
+        }));
+        let _ = mgr.SessionsChanged(&TypedEventHandler::new(|m, _| {
+            on_change(m);
             Ok(())
         }));
         loop {
@@ -153,6 +165,8 @@ pub(crate) fn remind(text: &str) {
 }
 
 /// A notification came in (the bar shows them itself when Explorer is not there to).
+// Kept only as internal helper if needed; TOAST cards now render directly via `notify_ui`.
+#[allow(dead_code)]
 pub(crate) fn note(app: &str, text: &str) {
     let line = if text.is_empty() { app.to_string() } else { format!("{app}: {}", text.lines().next().unwrap_or("")) };
     announce(G_BELL, &line, 4000);
@@ -165,7 +179,7 @@ pub(crate) fn brightness(level: i32) {
     }
     let level = level.clamp(0, 100);
     let h = ST.with_borrow_mut(|s| {
-        if !s.hwnd.is_null() && !(s.hover || s.pinned) {
+        if !(s.hwnd.is_null() || s.hover || s.pinned) {
             s.bright = Some(level);
             s.answer(G_SUN, String::new(), level, 1600);
         }
@@ -174,6 +188,16 @@ pub(crate) fn brightness(level: i32) {
     if !h.is_null() {
         unsafe { SetTimer(h, TIMER, FRAME_MS, None) };
     }
+}
+
+/// Win+Space picked an input language while the bar that names it is hidden. Shown unless the short notices were
+/// switched off: by default they are off without the island, and then nothing else would tell which language is on.
+pub(crate) unsafe fn language(name: String) {
+    if crate::opt(Opt::IslandQuiet) == 1 {
+        return;
+    }
+    ST.with_borrow_mut(|s| s.answer(G_KEYS, name, -1, 1500));
+    update();
 }
 
 /// From the keyboard hook's thread: a volume key (0) or a lock key went down.

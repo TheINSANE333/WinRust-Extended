@@ -17,7 +17,11 @@ pub(crate) fn power_keys() -> Vec<i32> {
     }
     static HIB: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let show_hib = show_pill_hibernate(*HIB.get_or_init(winrust_common::power::can_hibernate), opt(Opt::NoBarHibernate));
-    pill_keys(opt(Opt::Keyboard) != 0, power_shown(), show_hib, opt(Opt::PowerOrder))
+    let mut keys = pill_keys(opt(Opt::Keyboard) != 0, power_shown(), show_hib, opt(Opt::PowerOrder));
+    if winrust_common::style::caelestia() {
+        keys.retain(|&k| k == POW_S || k == KEYB); // a side bar offers Shut down only
+    }
+    keys
 }
 
 /// The pill's keys: `keyboard` adds the touch keyboard, `shown` the power buttons, `hibernate` the Hibernate button,
@@ -63,7 +67,7 @@ pub(crate) fn power_shown() -> bool {
 }
 
 pub(crate) fn set_power_shown(on: bool) {
-    let _ = if on { std::fs::remove_file(power_off_marker()) } else { std::fs::write(power_off_marker(), "1") };
+    let _ = if on { winrust_common::user_fs::remove_file(power_off_marker()) } else { winrust_common::user_fs::write(power_off_marker(), "1") };
 }
 
 /// Start's power buttons, left to right: lock, switch user (with other accounts on the PC), sign out, sleep, hibernate (where
@@ -164,7 +168,7 @@ pub(crate) unsafe fn power_click(key: i32) {
     }
     if key == POW_H {
         if winrust_common::power::can_hibernate() && ask_power(4) {
-            let _ = Command::new("shutdown.exe").arg("/h").creation_flags(NO_WINDOW).spawn();
+            let _ = winrust_common::power::shutdown_exe(&["/h"]);
         }
         return;
     }
@@ -207,7 +211,7 @@ pub(crate) unsafe fn sleep_menu(x: i32) {
     let items = vec![fly::MItem::new(t!("Гибернация", "Hibernate", ar: "الإسبات", ja: "休止状態", pt: "Hibernar", zh: "休眠", es: "Hibernar", de: "Ruhezustand", fr: "Mettre en veille prolongée", tr: "Hazırda beklet", tw: "休眠", uk: "Гібернація", pl: "Hibernuj"))];
     fly::menu(x, None, items, |_| {
         if ask_power(4) {
-            let _ = Command::new("shutdown").arg("/h").creation_flags(NO_WINDOW).spawn();
+            let _ = winrust_common::power::shutdown_exe(&["/h"]);
         }
     });
 }

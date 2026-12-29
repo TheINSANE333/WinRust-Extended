@@ -9,7 +9,7 @@ pub(crate) fn menu_labels() -> [&'static str; 9] {
         winrust_common::t!("Запуск от имени администратора", "Run as administrator", ar: "تشغيل كمسؤول", ja: "管理者として実行", pt: "Executar como administrador", zh: "以管理员身份运行", es: "Ejecutar como administrador", de: "Als Administrator ausführen", fr: "Exécuter en tant qu’administrateur", tr: "Yönetici olarak çalıştır", tw: "以系統管理員身分執行", ko: "관리자 권한으로 실행", uk: "Запуск від імені адміністратора", pl: "Uruchom jako administrator"),
         winrust_common::t!("Показать в папке", "Show in folder", ar: "إظهار في المجلد", ja: "フォルダーで表示", pt: "Mostrar na pasta", zh: "在文件夹中显示", es: "Mostrar en la carpeta", de: "Im Ordner anzeigen", fr: "Afficher dans le dossier", tr: "Klasörde göster", tw: "在資料夾中顯示", ko: "폴더에서 보기", uk: "Показати в теці", pl: "Pokaż w folderze"),
         winrust_common::t!("Копировать как путь", "Copy as path", ar: "نسخ كمسار", ja: "パスとしてコピー", pt: "Copiar como caminho", zh: "复制文件地址", es: "Copiar como ruta", de: "Als Pfad kopieren", fr: "Copier en tant que chemin d’accès", tr: "Yol olarak kopyala", tw: "複製為路徑", ko: "경로로 복사", uk: "Копіювати як шлях", pl: "Kopiuj jako ścieżkę"),
-        winrust_common::t!("Добавить в Пуск", "Add to Start", ar: "الإضافة إلى ابدأ", ja: "スタートに追加", pt: "Adicionar ao Iniciar", zh: "添加到开始菜单", es: "Agregar a Inicio", de: "Zu Start hinzufügen", fr: "Ajouter à Démarrer", tr: "Başlat'a ekle", tw: "新增至開始功能表", ko: "시작 메뉴에 추가", uk: "Додати до Пуску", pl: "Dodaj do menu Start"),
+        winrust_common::t!("Добавить в Пуск", "Add to Start", ar: "الإضافة إلى ابدأ", ja: "スタートに追加", pt: "Adicionar ao Iniciar", zh: "添加到开始菜单", es: "Agregar a Inicio", de: "Zum Startmenü hinzufügen", fr: "Ajouter à Démarrer", tr: "Başlat'a ekle", tw: "新增至開始功能表", ko: "시작 메뉴에 추가", uk: "Додати до Пуску", pl: "Dodaj do menu Start"),
         winrust_common::t!("Закрепить вверху поиска", "Pin to top of search", ar: "التثبيت في أعلى البحث", ja: "検索の先頭にピン留め", pt: "Fixar no topo da busca", zh: "在搜索中置顶", es: "Fijar al principio de la búsqueda", de: "In der Suche oben anheften", fr: "Épingler en haut de la recherche", tr: "Aramada en üste sabitle", tw: "在搜尋中置頂", ko: "검색 결과 맨 위에 고정", uk: "Закріпити вгорі пошуку", pl: "Przypnij na górze wyszukiwania"),
         winrust_common::t!("Переименовать", "Rename", ar: "إعادة تسمية", ja: "名前の変更", pt: "Renomear", zh: "重命名", es: "Cambiar nombre", de: "Umbenennen", fr: "Renommer", tr: "Yeniden adlandır", tw: "重新命名", ko: "이름 바꾸기", uk: "Перейменувати", pl: "Zmień nazwę"),
         winrust_common::t!("В корзину", "Move to Recycle Bin", ar: "النقل إلى سلة المحذوفات", ja: "ごみ箱に移動", pt: "Mover para a Lixeira", zh: "移动到回收站", es: "Mover a la Papelera de reciclaje", de: "In den Papierkorb verschieben", fr: "Déplacer vers la Corbeille", tr: "Geri Dönüşüm Kutusu'na taşı", tw: "移至資源回收筒", ko: "휴지통으로 이동", uk: "У Кошик", pl: "Przenieś do Kosza"),
@@ -17,26 +17,48 @@ pub(crate) fn menu_labels() -> [&'static str; 9] {
     ]
 }
 
-/// topbar's Start list: one path per line (the same file topbar reads when its Start panel opens).
+/// topbar's Start list: one path per line, and `[Name]` before the apps of a group, which are indented by two spaces (the
+/// same file topbar reads when its Start panel opens, see its `start_pins`).
 pub(crate) fn start_file() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("topbar-start.txt")
 }
 
-pub(crate) fn start_pins() -> Vec<String> {
-    fs::read_to_string(start_file()).map(|s| s.lines().filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default()
+fn same_pin(line: &str, path: &str) -> bool {
+    line.trim_start_matches('\u{feff}').trim().to_lowercase() == path.trim().to_lowercase()
 }
 
 pub(crate) fn start_pinned(p: &str) -> bool {
-    start_pins().iter().any(|x| x.eq_ignore_ascii_case(p))
+    fs::read_to_string(start_file()).is_ok_and(|s| s.lines().any(|l| same_pin(l, p)))
+}
+
+/// The Start list with `path` added at the end, or taken out wherever it is.
+fn toggled(list: &str, path: &str) -> String {
+    let mut lines: Vec<&str> = list.trim_start_matches('\u{feff}').lines().filter(|l| !l.trim().is_empty()).collect();
+    let before = lines.len();
+    lines.retain(|l| !same_pin(l, path));
+    if lines.len() == before {
+        lines.push(path);
+        return lines.join("\n");
+    }
+    let member = |i: usize| lines.get(i).is_some_and(|l| l.starts_with([' ', '\t']));
+    let mut out = vec![];
+    for (i, line) in lines.iter().enumerate() {
+        if line.starts_with('[') && line.trim_end().ends_with(']') && !(member(i + 1) && member(i + 2)) {
+            continue; // the group has one app left, which is a pin of its own then, or none
+        }
+        let alone = member(i) && !member(i + 1) && (i == 0 || !member(i - 1));
+        out.push(if alone { line.trim() } else { line });
+    }
+    out.join("\n")
 }
 
 pub(crate) fn start_toggle(p: &str) {
-    let mut v = start_pins();
-    match v.iter().position(|x| x.eq_ignore_ascii_case(p)) {
-        Some(i) => drop(v.remove(i)),
-        None => v.push(p.to_string()),
-    }
-    let _ = fs::write(start_file(), v.join("\n"));
+    let list = match fs::read_to_string(start_file()) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return, // unreadable: a list with this one app would replace all pins
+    };
+    let _ = winrust_common::style::write_atomic_bytes(&start_file(), toggled(&list, p).as_bytes());
 }
 pub(crate) const MENU_W: i32 = 270;
 pub(crate) const MENU_ITEM_H: i32 = 32;
@@ -50,6 +72,7 @@ pub(crate) struct MenuSt {
     pub(crate) y: i32,
     pub(crate) hot: usize,
     pub(crate) path: String,
+    pub(crate) f: f32, // eased 0..1 opening: the menu fades and slides a little into its place
 }
 
 /// Modal box over the card; `busy` keeps the card from closing when it loses focus to the box.
@@ -121,7 +144,7 @@ pub(crate) unsafe fn open_menu(h: HWND, row: usize, x: i32, y: i32) {
             } else {
                 (0..menu_labels().len()).collect()
             };
-            s.menu = Some(MenuSt { x, y, hot: 0, path, len: items.len(), items });
+            s.menu = Some(MenuSt { x, y, hot: 0, path, len: items.len(), items, f: 0.0 });
             s.th = target_height(s); // room for the menu even under a single result
         }
     });
@@ -265,7 +288,7 @@ pub(crate) fn recycle(p: &str) -> Result<(), String> {
     op.fFlags = (FOF_ALLOWUNDO | FOF_SILENT | FOF_NOERRORUI) as u16;
     let rc = unsafe { SHFileOperationW(&mut op) };
     let aborted = op.fAnyOperationsAborted;
-    if rc != 0 || aborted != 0 { Err(winrust_common::tf!("Корзина не приняла файл (код {})", "Recycle Bin refused it (code {})", ar: "رفضته سلة المحذوفات (الرمز {})", ja: "ごみ箱が受け付けませんでした (コード {})", pt: "A Lixeira recusou (código {})", zh: "回收站拒绝了该项目（代码 {}）", es: "La Papelera lo rechazó (código {})", de: "Der Papierkorb hat es abgelehnt (Code {})", fr: "La Corbeille l’a refusé (code {})", tr: "Geri Dönüşüm Kutusu reddetti (kod {})", tw: "資源回收筒拒絕了（代碼 {}）", uk: "Кошик не прийняв файл (код {})", pl: "Kosz odrzucił element (kod {})", rc)) } else { Ok(()) }
+    if rc != 0 || aborted != 0 { Err(winrust_common::tf!("Корзина не приняла файл (код {})", "Recycle Bin refused it (code {})", ar: "رفضته سلة المحذوفات (الرمز {})", ja: "ごみ箱が受け付けませんでした (コード {})", pt: "A Lixeira recusou (código {})", zh: "回收站拒绝了该项目（代码 {}）", es: "La Papelera lo rechazó (código {})", de: "Der Papierkorb hat die Datei abgelehnt (Code {})", fr: "La Corbeille l’a refusé (code {})", tr: "Geri Dönüşüm Kutusu reddetti (kod {})", tw: "資源回收筒拒絕了（代碼 {}）", uk: "Кошик не прийняв файл (код {})", pl: "Kosz odrzucił element (kod {})", rc)) } else { Ok(()) }
 }
 
 pub(crate) fn note(text: &str, flags: u32) {
@@ -291,3 +314,32 @@ pub(crate) unsafe fn remove(h: HWND, p: &str, purge: bool) {
     });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{same_pin, toggled};
+
+    const LIST: &str = "C:\\a.lnk\n[Tools]\n  C:\\b.lnk\n  C:\\c.lnk\n  C:\\d.lnk\nC:\\e.lnk";
+
+    #[test]
+    fn a_pin_inside_a_group_is_found_and_taken_out() {
+        assert!(LIST.lines().any(|l| same_pin(l, r"c:\B.lnk")));
+        assert_eq!(toggled(LIST, r"c:\B.lnk"), "C:\\a.lnk\n[Tools]\n  C:\\c.lnk\n  C:\\d.lnk\nC:\\e.lnk");
+        assert_eq!(toggled(LIST, r"C:\a.lnk"), "[Tools]\n  C:\\b.lnk\n  C:\\c.lnk\n  C:\\d.lnk\nC:\\e.lnk");
+        assert_eq!(toggled(LIST, r"C:\new.lnk"), format!("{LIST}\nC:\\new.lnk"));
+    }
+
+    #[test]
+    fn a_group_with_one_app_left_becomes_a_plain_pin() {
+        let two = "[Tools]\r\n  C:\\b.lnk\r\n  C:\\c.lnk\r\nC:\\e.lnk\r\n";
+        assert_eq!(toggled(two, r"C:\b.lnk"), "C:\\c.lnk\nC:\\e.lnk");
+        assert_eq!(toggled("[Tools]\n  C:\\b.lnk", r"C:\b.lnk"), "");
+        assert_eq!(toggled("[One]\n  C:\\b.lnk\n  C:\\c.lnk\n[Two]\n  C:\\f.lnk\n  C:\\g.lnk", r"C:\g.lnk"), "[One]\n  C:\\b.lnk\n  C:\\c.lnk\nC:\\f.lnk");
+    }
+
+    #[test]
+    fn a_byte_order_mark_and_other_letters_do_not_hide_a_pin() {
+        assert!(same_pin("\u{feff}C:\\a.lnk", r"C:\a.lnk") && same_pin(r"  C:\ИГРА.lnk", r"C:\игра.lnk"));
+        assert_eq!(toggled("\u{feff}C:\\a.lnk\nC:\\e.lnk", r"C:\a.lnk"), "C:\\e.lnk");
+        assert_eq!(toggled("", r"C:\a.lnk"), r"C:\a.lnk");
+    }
+}

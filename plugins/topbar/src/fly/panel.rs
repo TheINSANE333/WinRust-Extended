@@ -21,8 +21,9 @@ fn detach_active() -> HWND {
     unsafe { close_start_letters(); close_pin_group(h, true); cancel_pin_drag(true); }
     draw::release_canvas();
     match FLY.replace(None) {
-        Some(Kind::Start) => start_changed(),
-        Some(Kind::Menu) => { MPICK.take(); } // release a pin's shell context menu even on dismissal
+        Some(k @ (Kind::Start | Kind::Menu)) => { if k == Kind::Menu { MPICK.take(); MBACK.take(); } flyout_changed(); } // release a pin's shell context menu even on dismissal
+        Some(Kind::Mixer) => unsafe { mixer::on_close(); },
+        Some(Kind::Brightness) => unsafe { displays::on_close(); },
         _ => {}
     }
     START_HW.store(0, Release);
@@ -34,6 +35,7 @@ fn detach_active() -> HWND {
 
 pub(super) fn close_with(glass: bool, motion_enabled: bool) {
     let h = detach_active();
+    if FLY.get().is_none() { unsafe { crate::notify_ui::flush_pending(); } }
     let fade = should_fade_out(glass, motion_enabled);
     if h.is_null() {
         if !fade { unsafe { kill_ghost() }; }
@@ -225,10 +227,10 @@ pub(crate) unsafe fn preview_type(q: &str) {
     InvalidateRect(FH.get(), null(), 0);
 }
 
-pub(super) fn start_changed() {
+pub(super) fn flyout_changed() {
     let bar = BAR.load(Relaxed) as HWND;
     if !bar.is_null() {
-        unsafe { PostMessageW(bar, START_CHANGED, 0, 0) };
+        unsafe { PostMessageW(bar, FLYOUT_CHANGED, 0, 0) };
     }
 }
 
@@ -296,4 +298,3 @@ pub(super) unsafe fn start_region(w: i32, h: i32) -> HRGN {
     DeleteObject(square);
     out
 }
-

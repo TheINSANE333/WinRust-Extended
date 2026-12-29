@@ -4,10 +4,8 @@ use super::{Row, dec, fmt_cpu, fmt_disk_ru, fmt_mem_ru, fmt_net_ru};
 
 /// Описание/имя для отображения: описание файла, если известно, иначе имя без «.exe».
 pub(super) fn friendly(d: &Data, p: &Proc) -> String {
-    if let Some(r) = p.exe.as_deref().and_then(|e| d.res.get(e)) {
-        if !r.desc.is_empty() {
-            return r.desc;
-        }
+    if let Some(desc) = p.exe.as_deref().and_then(|e| d.res.description(e)).filter(|s| !s.is_empty()) {
+        return desc;
     }
     plain_name(p).to_string()
 }
@@ -18,7 +16,7 @@ pub(super) fn plain_name(p: &Proc) -> &str {
 
 /// The name of the svchost.exe group.
 pub(super) fn service_host() -> &'static str {
-    t!("Узел службы", "Service host", ar: "مضيف الخدمة", ja: "サービス ホスト", pt: "Host de serviço", zh: "服务主机", es: "Host de servicio", de: "Dienst-Host", fr: "Hôte de service", tr: "Hizmet ana bilgisayarı", tw: "服務主機", uk: "Вузол служби", pl: "Host usługi")
+    t!("Узел службы", "Service host", ar: "مضيف الخدمة", ja: "サービス ホスト", pt: "Host de serviço", zh: "服务主机", es: "Host de servicio", de: "Diensthost", fr: "Hôte de service", tr: "Hizmet ana bilgisayarı", tw: "服務主機", uk: "Вузол служби", pl: "Host usługi")
 }
 
 pub(super) fn svc_display(d: &Data, pid: u32) -> Option<String> {
@@ -29,7 +27,7 @@ pub(super) fn svc_display(d: &Data, pid: u32) -> Option<String> {
 pub(super) fn child_name(d: &Data, p: &Proc) -> String {
     if p.name.eq_ignore_ascii_case("svchost.exe") {
         if let Some(s) = svc_display(d, p.pid) {
-            return tf!("Узел службы: {s}", "Service host: {s}", ar: "مضيف الخدمة: {s}", ja: "サービス ホスト: {s}", pt: "Host de serviço: {s}", zh: "服务主机：{s}", es: "Host de servicio: {s}", de: "Dienst-Host: {s}", fr: "Hôte de service : {s}", tr: "Hizmet ana bilgisayarı: {s}", tw: "服務主機：{s}", uk: "Вузол служби: {s}", pl: "Host usługi: {s}");
+            return tf!("Узел службы: {s}", "Service host: {s}", ar: "مضيف الخدمة: {s}", ja: "サービス ホスト: {s}", pt: "Host de serviço: {s}", zh: "服务主机：{s}", es: "Host de servicio: {s}", de: "Diensthost: {s}", fr: "Hôte de service : {s}", tr: "Hizmet ana bilgisayarı: {s}", tw: "服務主機：{s}", uk: "Вузол служби: {s}", pl: "Host usługi: {s}");
         }
     }
     if let Some(t) = &p.title {
