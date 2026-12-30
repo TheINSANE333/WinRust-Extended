@@ -4,8 +4,22 @@
 param([Alias('p')][string]$Package)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-# the installer embeds the plugin exes (build.rs), so it cannot compile with an empty payload\
-if (-not $Package -and -not (Test-Path "$root\payload\*.exe")) { & "$PSScriptRoot\build-plugins.ps1"; if ($LASTEXITCODE) { exit 1 } }
+# The installer embeds every exe named in payload.txt (build.rs). A partial payload must be refreshed too.
+if (-not $Package) {
+    $missing = @(
+        foreach ($line in Get-Content "$root\payload.txt") {
+            if ($line -match '^\s*(#|$)') { continue }
+            $name = ($line -split '=', 2)[0].Trim()
+            $path = Join-Path "$root\payload" $name
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $path }
+        }
+    )
+    if ($missing.Count) {
+        Write-Host "payload is incomplete; rebuilding plugins ($($missing.Count) missing exe(s))"
+        & "$PSScriptRoot\build-plugins.ps1"
+        if ($LASTEXITCODE) { exit 1 }
+    }
+}
 
 # assigned in each branch: an `if` used as a value unrolls `, @(..)`, and -p then ran in a folder named after the first
 # letter of the path ("Cannot find path '...\D'")

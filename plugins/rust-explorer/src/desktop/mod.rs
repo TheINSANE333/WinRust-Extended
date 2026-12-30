@@ -91,19 +91,7 @@ pub(super) fn watch_desktop(hw: isize) {
 pub(super) fn icons_marker() -> PathBuf { PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join(r"WinRust\desktop-icons-hidden.txt") }
 
 pub(super) fn desktop_labels_hidden_file() -> PathBuf { icons_marker().with_file_name("desktop-labels-hidden.txt") }
-pub(super) fn desktop_labels_hidden() -> bool { desktop_labels_hidden_file().exists() }
-
-pub(crate) fn shortcut_arrows_hidden() -> bool { icons_marker().with_file_name("shortcut-arrows-hidden.txt").exists() }
-
-pub(super) fn set_shortcut_arrows_hidden(hidden: bool) {
-    let file = icons_marker().with_file_name("shortcut-arrows-hidden.txt");
-    if hidden {
-        if let Some(parent) = file.parent() { let _ = fs::create_dir_all(parent); }
-        let _ = fs::write(file, "1");
-    } else { let _ = fs::remove_file(file); }
-    let list = ST.with_borrow(|st| st.list);
-    unsafe { desk_alpha::invalidate_wallpaper(list); }
-}
+pub(crate) fn desktop_labels_hidden() -> bool { desktop_labels_hidden_file().exists() }
 
 pub(super) fn set_desktop_labels_hidden(hidden: bool) {
     let file = desktop_labels_hidden_file();

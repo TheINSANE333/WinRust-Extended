@@ -194,10 +194,12 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
             let icon_px = it.m.icon_px;
             let thumb = it.thumb_path.as_ref().map_or(ptr::null_mut(), |p| crate::desk_thumbs::get(p, icon_px));
             if thumb.is_null() { let _ = desk_icons::ensure_cached(it.sys_idx, icon_px); }
-            if it.link && !crate::shortcut_arrows_hidden() { let _ = crate::desk_arrow::ensure(icon_px); }
+            if it.link && crate::desk_arrow::shown() { let _ = crate::desk_arrow::ensure(icon_px); }
             if let Some(p) = &it.thumb_path { crate::desk_thumbs::ensure(list, p, icon_px); }
             if let Some(b) = &it.badge {
-                badge = crate::shell_badges::lease(list, &b.target(), icon_px);
+                if !it.link || crate::desk_arrow::shown() {
+                    badge = crate::shell_badges::lease(list, &b.target(), icon_px);
+                }
             }
         }
         item_badges.push(badge);
@@ -206,8 +208,10 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
         ghost_badges.reserve(ghost.icons.len());
         for icon in &ghost.icons {
             let _ = desk_icons::ensure_cached(icon.sys_idx, icon.px);
-            let badge = icon.badge.as_ref().and_then(|b| crate::shell_badges::lease(list, &b.target(), icon.px));
-            if icon.link && badge.is_none() && !crate::shortcut_arrows_hidden() { let _ = crate::desk_arrow::ensure(icon.px); }
+            let badge = if !icon.link || crate::desk_arrow::shown() {
+                icon.badge.as_ref().and_then(|b| crate::shell_badges::lease(list, &b.target(), icon.px))
+            } else { None };
+            if icon.link && badge.is_none() && crate::desk_arrow::shown() { let _ = crate::desk_arrow::ensure(icon.px); }
             ghost_badges.push(badge);
         }
     }
@@ -250,7 +254,7 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
                         item_badges.get(pos).and_then(|b| b.as_ref()).map_or(ptr::null_mut(), |b| b.raw())
                     } else { ptr::null_mut() };
                     let gp_draw = if gp_badge.is_null() { gp_icon } else { gp_badge };
-                    let own_arrow = it.link && gp_badge.is_null() && !crate::shortcut_arrows_hidden();
+                    let own_arrow = it.link && gp_badge.is_null() && crate::desk_arrow::shown();
                     if !gp_draw.is_null() && it.clip == crate::clipcue::CUT {
                         draw_faded(g, gp_draw, ix, iy, icon_px, icon_px); // cut: faded icon and label, like Explorer
                         if own_arrow { draw_link_arrow(g, ix, iy, icon_px, true); }
@@ -260,7 +264,7 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
                         if own_arrow { draw_link_arrow(g, ix, iy, icon_px, false); }
                     }
                     if it.clip == crate::clipcue::COPY { draw_rounded_rect(g, it.tile, rad, 0, Some((argb(150, accent), 1.0))); } // copied: a thin accent outline
-                    if !(edit_snap.is_some() && it.sel) {
+                    if !(edit_snap.is_some() && it.sel) && !crate::desktop_labels_hidden() {
                         if let Some((lbl, lw, lh, _, pad)) = ensure_label(&it.name, it.max_lbl_w, super::font::label_font_px_for_dpi(it.m.dpi), label_lines(it.sel), it.m.dpi) {
                             if it.clip == crate::clipcue::CUT { draw_faded(g, lbl, it.cx - lw / 2, it.lbl_top - pad, lw, lh); }
                             else { GdipDrawImageRectI(g, lbl as *mut GpImage, it.cx - lw / 2, it.lbl_top - pad, lw, lh); }
@@ -278,7 +282,7 @@ pub(super) unsafe fn render_core(list: HWND, dirty_opt: Option<RECT>, paint_dc: 
                         GdipSetImageAttributesColorMatrix(ia, ColorAdjustTypeBitmap, 1, &cm, ptr::null(), ColorMatrixFlagsDefault);
                         for (gi, icon) in ghost.icons.iter().enumerate().rev() {
                             let badge = ghost_badges.get(gi).and_then(|b| b.as_ref()).map_or(ptr::null_mut(), |b| b.raw());
-                            let arrow = if icon.link && badge.is_null() && !crate::shortcut_arrows_hidden() { crate::desk_arrow::get(icon.px) } else { ptr::null_mut() };
+                            let arrow = if icon.link && badge.is_null() && crate::desk_arrow::shown() { crate::desk_arrow::get(icon.px) } else { ptr::null_mut() };
                             let base = if badge.is_null() { desk_icons::get_cached(icon.sys_idx, icon.px) } else { badge };
                             for gp in [base, arrow].into_iter().filter(|gp| !gp.is_null()) {
                                 GdipDrawImageRectRectI(g, gp as *mut GpImage, icon.x, icon.y, icon.px, icon.px, 0, 0, icon.px, icon.px, UnitPixel, ia, 0, ptr::null_mut());
